@@ -4,6 +4,12 @@
 export interface WorkerConfig {
   redisUrl: string;
   concurrency: number;
+  /**
+   * The GitHub PAT, read from the host environment and kept in this process (hard rule 4).
+   * Absent is allowed: it only matters when a push actually runs, and the push pipeline
+   * fails the task rather than pushing unauthenticated.
+   */
+  githubToken?: string;
 }
 
 const DEFAULT_REDIS_URL = 'redis://127.0.0.1:6379';
@@ -31,5 +37,11 @@ export function loadWorkerConfig(
     concurrency = parsed;
   }
 
-  return { redisUrl, concurrency };
+  const githubToken = env.GITHUB_TOKEN?.trim();
+
+  return {
+    redisUrl,
+    concurrency,
+    ...(githubToken ? { githubToken } : {}),
+  };
 }

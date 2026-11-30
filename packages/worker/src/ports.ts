@@ -9,11 +9,21 @@ import {
   readFile as realReadFile,
   writeFile as realWriteFile,
   listDir as realListDir,
+  deleteBranch as realDeleteBranch,
   type Workspace,
   type ExecResult,
   type ExecOptions,
   type ContainerLimits,
 } from '@harness/sandbox';
+import {
+  pushBranch as realPushBranch,
+  openPullRequest as realOpenPullRequest,
+  createOctokitApi,
+  type PrRepo,
+  type PrTask,
+  type PrReport,
+  type OpenedPullRequest,
+} from '@harness/github';
 import {
   runAgent as realRunAgent,
   type AgentTask,
@@ -40,7 +50,12 @@ export interface SandboxPort {
   ): Promise<ExecResult>;
   startContainer(workspace: Workspace, limits?: ContainerLimits): Promise<string>;
   exec(containerId: string, cmd: string[], options?: ExecOptions): Promise<ExecResult>;
-  destroy(target: { containerId?: string; workspace?: Workspace }): Promise<void>;
+  destroy(target: {
+    containerId?: string;
+    workspace?: Workspace;
+    /** Phase 8: keeps `harness/<taskId>` alive while a human decides. */
+    keepBranch?: boolean;
+  }): Promise<void>;
   collectSecretValues(worktreePath: string): Promise<string[]>;
   readFile(worktreePath: string, filePath: string): Promise<string>;
   writeFile(worktreePath: string, filePath: string, content: string): Promise<void>;
@@ -182,3 +197,55 @@ export const DEFAULT_CONTAINER_LIMITS: ContainerLimits = {
   nanoCpus: 2_000_000_000,
   pidsLimit: 256,
 };
+
+/** Arguments for one push. The token comes from the host process and nothing else. */
+export interface PushArgs {
+  repoPath: string;
+  branch: string;
+  defaultBranch: string;
+  remote?: string;
+  token?: string;
+}
+
+export interface OpenPrArgs {
+  repo: PrRepo;
+  branch: string;
+  task: PrTask;
+  report: PrReport;
+  token: string;
+  secretValues?: readonly string[];
+}
+
+/**
+ * The worker's contact with GitHub. There is no merge operation here, and none in
+ * @harness/github either: the harness opens a pull request and stops.
+ */
+export interface GitHubPort {
+  pushBranch(args: PushArgs): Promise<{ branch: string; remote: string }>;
+  openPullRequest(args: OpenPrArgs): Promise<OpenedPullRequest>;
+}
+
+export const defaultGitHub: GitHubPort = {
+  // runGit is the only path host git may take (hard rule 6); @harness/github holds no git
+  // of its own and takes the runner as an argument.
+  pushBranch: (args) =>
+    realPushBranch(args, {
+      runGit: (repoPath, gitArgs, opts) => runGit(repoPath, gitArgs, opts),
+    }),
+
+  openPullRequest: (args) =>
+    realOpenPullRequest(
+      {
+        repo: args.repo,
+        branch: args.branch,
+        task: args.task,
+        report: args.report,
+        ...(args.secretValues ? { secretValues: args.secretValues } : {}),
+      },
+      { api: createOctokitApi(args.token) }
+    ),
+};
+
+/** Drops the local harness ref once the branch is on the remote. */
+export const defaultDeleteBranch = (repoPath: string, branch: string): Promise<void> =>
+  realDeleteBranch(repoPath, branch);

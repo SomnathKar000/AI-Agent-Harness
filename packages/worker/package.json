@@ -14,6 +14,7 @@
     "@harness/agent": "workspace:*",
     "@harness/core": "workspace:*",
     "@harness/db": "workspace:*",
+    "@harness/github": "workspace:*",
     "@harness/policy": "workspace:*",
     "@harness/sandbox": "workspace:*",
     "@harness/verifier": "workspace:*",

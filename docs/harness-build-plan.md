@@ -18,12 +18,64 @@
 | 5     | Verifier + diff policy                        | ⏳ Rounds 1–4 done (`6d5843d`), all 12 findings closed, awaiting sign-off  |
 | 6     | API + queue + parallel workers                | ⏳ Done at `5de874b`, 478 tests green, awaiting sign-off                  |
 | 7     | CLI + approval flow                           | ⏳ Done at `8b8e20d`, 532 tests green, awaiting sign-off                   |
-| 8     | GitHub PRs                                    | ⏳                                                                        |
+| 8     | GitHub PRs                                    | ⏳ Done, 663 tests green, awaiting sign-off                               |
 | 9     | Hardening + evals                             | ⏳                                                                        |
 | 10    | Dashboard + productization                    | Later                                                                     |
 
 **Verified test counts at `ab89e07`:** policy 129 in 14 files, sandbox 28 in 7, agent 34 in 6,
 core 9, db 8, verifier 37 in 4 — 245 total.
+
+**Verified test counts after Phase 8 (Nov 30, 2026):** core 9 in 1 file, db 8 in 1, agent 41 in 7,
+policy 129 in 14, cli 36 in 6, sandbox 51 in 11, verifier 88 in 11, worker 122 in 17, api 102 in 10,
+github 77 in 5 — **663 total**, every package `EXIT=0` (`reports/p8-tests.txt`). The same
+package-by-package form as Phase 7; a baseline run on the unmodified tree reproduced Phase 7's 532
+exactly before any Phase 8 code was written (`reports/p8-baseline-tests.txt`), so Phase 8 added 131
+and changed none. Cleanup ran inside the same script straight after the last package and is empty —
+no containers, no stray worktrees, no `harness/*` branches (`reports/p8-cleanup.txt`), and the same
+block was empty on the baseline run (`reports/p8-baseline-cleanup.txt`). Typecheck clean
+(`reports/p8-typecheck.txt`, `TYPECHECK_EXIT=0`). `reports/p8-it-count-diff.txt` compares per-file
+`it(` counts against `docs/test-baseline.txt` sorted: 465 in 72 files -> 531 in 83 files, eleven new
+files plus `api/test/queue-name.test.ts` 1 -> 2, nothing removed and no count reduced.
+Failing-first evidence: `reports/p8-github-red.txt`, `p8-worker-push-red.txt`,
+`p8-api-approval-red.txt`, `p8-sandbox-keepbranch-red.txt` (all `RED_EXIT=1`), each with its green
+counterpart. Lint is unchanged: still the one pre-existing `no-explicit-any` at
+`packages/core/src/mask.ts:43`, `LINT_EXIT=1` (`reports/p8-lint.txt`).
+
+Phase 8 closed the last gap in the happy path. Before it, approving a `final_diff` flipped the
+approval row and nothing else: `packages/github/src/index.ts` was `export {}`, and
+`runTaskPipeline`'s `finally` ran `destroy({ containerId, workspace })`, which deletes the branch —
+so by the time a human approved, there was nothing left to push.
+
+Now the API moves `awaiting_approval -> pushing` and enqueues on a second queue
+(`harness-pushes`); `packages/worker/src/push-pipeline.ts` pushes the branch from the host and
+opens the PR through `@harness/github`. Three properties are enforced in code, not prose:
+
+- **Only `harness/[a-z0-9-]+` is pushable.** `assertPushableBranch` refuses the repo default
+  branch, protected names and traversals, and runs before any git process exists. Proven against a
+  real bare repo in `packages/worker/test/push.integration.test.ts`: a `main` push is refused and
+  the remote ref does not move.
+- **No push without an approved `final_diff` row.** `runPushPipeline` fails the task when the row
+  is missing, pending or rejected — the task status alone is not authorisation.
+- **The token never reaches argv.** It goes to git through `GIT_CONFIG_COUNT`/`KEY_0`/`VALUE_0` on
+  the child environment, base64 encoded; a failing push is rethrown with the token and its encoding
+  replaced by `[REDACTED]`, and the original error is not attached as `cause`.
+
+There is **no merge function anywhere in the monorepo**: `packages/github/test/guard.test.ts`
+greps every `packages/*/src` tree for call, member and definition shapes of `merge`, having first
+asserted it can see all ten packages so the guard cannot pass vacuously.
+
+One existing test changed. `packages/worker/test/parallel.integration.test.ts`'s `afterEach`
+asserted `git branch --list 'harness/*'` was empty after a run — exactly the invariant Phase 8
+reverses, since a task awaiting approval now keeps its branch. It asserts instead that the
+surviving branches are **exactly** those whose tasks reached `awaiting_approval` (named, not
+counted), then deletes them and re-asserts the fixture is empty. No `it` was removed, renamed or
+weakened; the worktree and `~/.harness` assertions are untouched. The first run after the pipeline
+change failed on this and left six `harness/*` branches in `fixtures/buggy-repo`, which were
+deleted by hand before re-running — so the cleanup proof that counts is the one from the final
+full run, not anything before it.
+
+**UNVERIFIED:** no test here has ever talked to github.com. Octokit is mocked and `origin` is a
+local bare repo. A real PR is unproven until the steps in `docs/phase8-manual-test.md` are run.
 
 **Verified test counts after Phase 7 (Nov 28, 2026), code at `8b8e20d`:** core 9 in 1 file, db 8 in 1,
 agent 41 in 7, policy 129 in 14, cli 36 in 6, sandbox 44 in 10, verifier 88 in 11,
@@ -52,12 +104,18 @@ Two real bugs surfaced from tests written first:
 - `paused` was missing from `STUCK_STATUSES`, so a worker that died mid-approval left the
   task paused forever with its container and worktree skipped as "live".
 
-**Current state (Nov 28, 2026).** `main` is at `8b8e20d` with a clean working tree. Phases 0–4
-are done (4 signed off); 5, 6 and 7 are implemented and green but **all three are still awaiting
-reviewer sign-off** — the implementer does not grade its own work. Phase 8 (GitHub PRs) has not
-been started and nothing for it is scaffolded. Three items are open and none of them block
+**Current state (Nov 30, 2026).** Phases 0–4 are done (4 signed off); 5, 6, 7 and now 8 are
+implemented and green but **all four are still awaiting reviewer sign-off** — the implementer does
+not grade its own work. Phase 9 (hardening and evals) has not been started and nothing for it is
+scaffolded. Two items are still open: the pre-existing `core` lint error above, and the
+`.env.example` secret values (follow-up below). The `packages/github` raw-git guard is closed by
+Phase 8.
+
+**Superseded (Nov 28, 2026).** `main` was at `8b8e20d` with a clean working tree. Phases 0–4
+done (4 signed off); 5, 6 and 7 implemented, green and awaiting sign-off. Phase 8 had not been
+started and nothing for it was scaffolded. Three items were open and none of them blocked
 Phase 8: the pre-existing `core` lint error above, the missing `packages/github` raw-git guard
-(follow-up below, marked `[~]`), and the `.env.example` secret values (follow-up below).
+(follow-up below), and the `.env.example` secret values (follow-up below).
 
 **Verified test counts after Phase 6 (Nov 27, 2026), code at `5de874b`:** core 9 in 1 file,
 db 8 in 1, agent 34 in 6, policy 129 in 14, sandbox 44 in 10, verifier 88 in 11, worker 74 in 11,
@@ -357,6 +415,12 @@ verifyTask(task, sandbox):
 - [ ] Phase 6: strip or `skip-worktree` tracked secret files in worktrees; network allowlist
       (registry only) for the install phase
 - [x] Phase 7: `ask` creates a `pending` approval row the loop never resolves — closed. The loop now waits on `ApprovalWaiter`; an unanswered row is marked `rejected` on timeout rather than left pending. Tests: `packages/agent/test/approval-waiter.test.ts`, `packages/worker/test/approval-waiter.test.ts`, `packages/worker/test/pipeline-approval.test.ts`
+- [ ] Phase 8 leftovers: a task abandoned in `awaiting_approval` keeps its `harness/*` branch
+      forever — nothing prunes it (reconcile handles worktrees and containers, not refs). The
+      optional second `push`-kind approval is not implemented: there is no repo column for "push
+      needs a second approval" and adding one the code never reads would be dead configuration
+      (hard rule 16). `github_owner`/`github_repo` can only be set by SQL; the CLI's `repo add`
+      does not take them.
 - [ ] Move file tools into the container (removes the TOCTOU class entirely)
 - [ ] Harder fixtures (multi-file bug, no existing failing test, fix needs a new test) before Phase 9
 - [ ] Real repos: `git ls-files | grep -iE '(^|/)\.env|\.pem$|\.key$|\.npmrc'` before first use
@@ -371,7 +435,9 @@ verifyTask(task, sandbox):
 - [ ] Phase 3: dedicated Anthropic key with a spend cap
 - [x] Phase 4: real policy replaces `AllowAllGate` in the demo — done, `scripts/agent-demo.ts:183,191`
 - [x] Phase 6: max 2 verify-fix loops enforced in the worker (`maxVerifyFixLoops`, default 2, `packages/worker/test/pipeline-verify-loop.test.ts`); retry increments `attempt` (`POST /tasks/:id/retry`, `packages/api/test/tasks.test.ts`)
-- [~] Add the "no raw git" guard to worker, github and api packages — worker and api done (`packages/worker/test/guard.test.ts`, `packages/api/test/guard.test.ts`); **github still has no guard** (verifier: done)
+- [x] Add the "no raw git" guard to worker, github and api packages — all done; github's is
+      `packages/github/test/guard.test.ts`, which also enforces no `process.env`, no `console.*`
+      and no merge function anywhere in `packages/*/src`
 - [ ] `.env` untracked, `.env.example` has empty secret values — `.env` is untracked (verified);
   `.env.example` still has **non-empty** values for `ANTHROPIC_API_KEY`, `GITHUB_TOKEN` and
   `POSTGRES_PASSWORD`. Checked by pattern only; the values were never printed or read.

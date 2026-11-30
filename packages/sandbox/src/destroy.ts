@@ -12,6 +12,7 @@ export async function destroy(
 ): Promise<void> {
   let containerId: string | undefined;
   let workspace: Workspace | undefined;
+  let keepBranch = false;
 
   if (typeof target === 'string') {
     containerId = target;
@@ -22,6 +23,7 @@ export async function destroy(
     } else {
       containerId = (target as DestroyTarget).containerId;
       workspace = (target as DestroyTarget).workspace ?? workspaceArg;
+      keepBranch = (target as DestroyTarget).keepBranch === true;
     }
   } else {
     workspace = workspaceArg;
@@ -85,10 +87,12 @@ export async function destroy(
       }
     }
 
-    try {
-      await runGit(workspace.repoPath, ['branch', '-D', workspace.branch]);
-    } catch {
-      // Branch may not exist
+    if (!keepBranch) {
+      try {
+        await runGit(workspace.repoPath, ['branch', '-D', workspace.branch]);
+      } catch {
+        // Branch may not exist
+      }
     }
 
     try {
@@ -97,4 +101,26 @@ export async function destroy(
       // Worktree prune best effort
     }
   }
+}
+
+/** Branches this function is allowed to delete: the harness's own namespace, nothing else. */
+const HARNESS_BRANCH_REGEX = /^harness\/[A-Za-z0-9._-]+$/;
+
+/**
+ * Deletes a harness branch from the main repo, once it is safely on the remote.
+ *
+ * `destroy({ keepBranch: true })` leaves the branch behind on purpose, so something has to
+ * remove it later. Refusing anything outside `harness/` keeps that cleanup from ever being
+ * pointed at a real branch.
+ */
+export async function deleteBranch(repoPath: string, branch: string): Promise<void> {
+  if (typeof repoPath !== 'string' || repoPath.trim().length === 0) {
+    throw new Error('deleteBranch: repoPath is empty');
+  }
+  if (typeof branch !== 'string' || !HARNESS_BRANCH_REGEX.test(branch) || branch.includes('..')) {
+    throw new Error(
+      `deleteBranch: refusing to delete ${JSON.stringify(branch)}; only harness/* branches may be deleted`
+    );
+  }
+  await runGit(repoPath, ['branch', '-D', branch]);
 }

@@ -5,5 +5,6 @@ export * from './step-logger.js';
 export * from './approval-waiter.js';
 export * from './ports.js';
 export * from './pipeline.js';
+export * from './push-pipeline.js';
 export * from './reconcile.js';
 export * from './worker.js';

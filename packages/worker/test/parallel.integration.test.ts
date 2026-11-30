@@ -10,7 +10,7 @@ import {
   getTaskDetail,
   type Database,
 } from '@harness/db';
-import { runGit, listSandboxContainers } from '@harness/sandbox';
+import { runGit, listSandboxContainers, deleteBranch } from '@harness/sandbox';
 import type {
   LLMClient,
   CompleteOptions,
@@ -124,17 +124,41 @@ describe('Parallel tasks are isolated', { timeout: 600000 }, () => {
   });
 
   afterEach(async () => {
-    // Every worktree and branch this test made is gone, and nothing is left in the fixture.
+    // Every worktree this test made is gone, and nothing is left in the fixture.
     const worktrees = await runGit(BUGGY_REPO_PATH, ['worktree', 'list']);
     expect(String(worktrees.stdout).trim().split('\n').length).toBe(1);
 
+    // Phase 8 changed what a finished run leaves behind. A task that reached
+    // `awaiting_approval` keeps its branch on purpose: it is what gets pushed once a human
+    // approves, and the worktree it lived in is already gone. Every other task still
+    // leaves nothing. This asserts exactly which branches survived and why, rather than
+    // only that some number of them did.
+    const expectedBranches: string[] = [];
+    for (const taskId of createdTaskIds) {
+      const task = await getTask(db, taskId);
+      if (task?.status === 'awaiting_approval') {
+        expectedBranches.push(`harness/${taskId}`);
+      }
+    }
     const branches = await runGit(BUGGY_REPO_PATH, ['branch', '--list', 'harness/*']);
-    expect(String(branches.stdout).trim()).toBe('');
+    const surviving = String(branches.stdout)
+      .split('\n')
+      .map((line) => line.replace(/^\*?\s+/, '').trim())
+      .filter((line) => line.length > 0);
+    expect(surviving.sort()).toEqual(expectedBranches.sort());
 
     for (const taskId of createdTaskIds) {
       const dir = path.join(os.homedir(), '.harness', 'worktrees', taskId);
       expect(fs.existsSync(dir)).toBe(false);
     }
+
+    // The fixture is left exactly as it was found, as before.
+    for (const branch of surviving) {
+      await deleteBranch(BUGGY_REPO_PATH, branch);
+    }
+    const afterCleanup = await runGit(BUGGY_REPO_PATH, ['branch', '--list', 'harness/*']);
+    expect(String(afterCleanup.stdout).trim()).toBe('');
+
     createdTaskIds.length = 0;
   });
 
