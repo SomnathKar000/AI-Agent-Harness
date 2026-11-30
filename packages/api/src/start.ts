@@ -11,6 +11,7 @@ import type { TaskQueuePort } from './queue-port.js';
  * `packages/api/test/queue-name.test.ts`, which reads the worker's constant from disk.
  */
 export const TASK_QUEUE_NAME = 'harness-tasks';
+export const PUSH_QUEUE_NAME = 'harness-pushes';
 
 export interface QueueHandle extends TaskQueuePort {
   close(): Promise<void>;
@@ -19,6 +20,7 @@ export interface QueueHandle extends TaskQueuePort {
 export function createBullQueuePort(redisUrl: string): QueueHandle {
   const connection = new Redis(redisUrl, { maxRetriesPerRequest: null });
   const queue = new Queue(TASK_QUEUE_NAME, { connection });
+  const pushQueue = new Queue(PUSH_QUEUE_NAME, { connection });
   return {
     async enqueue(taskId: string): Promise<void> {
       await queue.add(
@@ -32,8 +34,21 @@ export function createBullQueuePort(redisUrl: string): QueueHandle {
         }
       );
     },
+    async enqueuePush(taskId: string): Promise<void> {
+      await pushQueue.add(
+        'push-task',
+        { taskId },
+        {
+          attempts: 2,
+          backoff: { type: 'exponential', delay: 5000 },
+          removeOnComplete: 1000,
+          removeOnFail: 1000,
+        }
+      );
+    },
     async close(): Promise<void> {
       await queue.close();
+      await pushQueue.close();
       await connection.quit();
     },
   };

@@ -4,11 +4,19 @@ import { ClaudeClient, type LLMClient } from '@harness/agent';
 import { loadWorkerConfig, type WorkerConfig } from './config.js';
 import {
   TASK_QUEUE_NAME,
+  PUSH_QUEUE_NAME,
   createRedisConnection,
   parseTaskJob,
+  parsePushJob,
   type TaskJob,
+  type PushJob,
 } from './queue.js';
 import { runTaskPipeline, type PipelineDeps, type PipelineOutcome } from './pipeline.js';
+import {
+  runPushPipeline,
+  type PushPipelineDeps,
+  type PushOutcome,
+} from './push-pipeline.js';
 import { reconcileOrphans, defaultReconcilePorts } from './reconcile.js';
 import { InfraError } from './errors.js';
 import {
@@ -16,6 +24,8 @@ import {
   defaultAgent,
   defaultVerifier,
   defaultCreateGate,
+  defaultGitHub,
+  defaultDeleteBranch,
 } from './ports.js';
 
 export interface StartWorkerOptions {
@@ -24,10 +34,13 @@ export interface StartWorkerOptions {
   config?: WorkerConfig;
   /** Overrides for tests; production uses the real ports. */
   pipelineDeps?: Partial<PipelineDeps>;
+  /** Same, for the push worker. */
+  pushDeps?: Partial<PushPipelineDeps>;
 }
 
 export interface RunningWorker {
   worker: Worker<TaskJob>;
+  pushWorker: Worker<PushJob>;
   close(): Promise<void>;
 }
 
@@ -44,6 +57,21 @@ export function createJobProcessor(
     // The payload is validated, never defaulted (hard rule 13).
     const { taskId } = parseTaskJob(job.data);
     return await runTaskPipeline(taskId, deps);
+  };
+}
+
+/**
+ * The processor for the push queue.
+ *
+ * A push job arrives from a human approval, long after the run finished, so it carries the
+ * task id and nothing else; everything it needs is in Postgres (hard rule 9).
+ */
+export function createPushJobProcessor(
+  deps: PushPipelineDeps
+): (job: Job<PushJob>) => Promise<PushOutcome> {
+  return async (job: Job<PushJob>): Promise<PushOutcome> => {
+    const { taskId } = parsePushJob(job.data);
+    return await runPushPipeline(taskId, deps);
   };
 }
 
@@ -85,11 +113,31 @@ export async function startWorker(
     }
   }
 
+  const pushDeps: PushPipelineDeps = {
+    db,
+    github: defaultGitHub,
+    deleteBranch: defaultDeleteBranch,
+    // The token stays in this process: it is handed to git through the child environment
+    // and to Octokit in memory, and never written anywhere (hard rule 4).
+    ...(config.githubToken ? { githubToken: config.githubToken } : {}),
+    ...(options?.pushDeps ?? {}),
+  };
+
   const connection = createRedisConnection(config.redisUrl);
   const worker = new Worker<TaskJob>(TASK_QUEUE_NAME, createJobProcessor(deps), {
     connection,
     concurrency: config.concurrency,
   });
+
+  // BullMQ blocks on the connection it reads from, so the push worker needs its own.
+  // Concurrency 1: two pushes in the same clone would contend on the same git index lock,
+  // and a push is short enough that serialising them costs nothing.
+  const pushConnection = createRedisConnection(config.redisUrl);
+  const pushWorker = new Worker<PushJob>(
+    PUSH_QUEUE_NAME,
+    createPushJobProcessor(pushDeps),
+    { connection: pushConnection, concurrency: 1 }
+  );
 
   worker.on('failed', (job, err) => {
     const retryable = err instanceof InfraError;
@@ -98,11 +146,20 @@ export async function startWorker(
     );
   });
 
+  pushWorker.on('failed', (job, err) => {
+    console.error(
+      `[worker] push job ${job?.id ?? '?'} failed: ${err.message}`
+    );
+  });
+
   return {
     worker,
+    pushWorker,
     async close(): Promise<void> {
       await worker.close();
+      await pushWorker.close();
       await connection.quit();
+      await pushConnection.quit();
     },
   };
 }

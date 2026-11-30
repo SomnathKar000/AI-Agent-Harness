@@ -140,7 +140,7 @@ export interface SandboxCall {
 export interface FakeSandbox {
   sandbox: SandboxPort;
   calls: SandboxCall[];
-  destroyCalls: { containerId?: string; workspace?: Workspace }[];
+  destroyCalls: { containerId?: string; workspace?: Workspace; keepBranch?: boolean }[];
   workspace: Workspace;
 }
 
@@ -155,7 +155,11 @@ export function makeFakeSandbox(options?: {
   headSha?: string;
 }): FakeSandbox {
   const calls: SandboxCall[] = [];
-  const destroyCalls: { containerId?: string; workspace?: Workspace }[] = [];
+  const destroyCalls: {
+    containerId?: string;
+    workspace?: Workspace;
+    keepBranch?: boolean;
+  }[] = [];
   const workspace: Workspace = {
     taskId: 'placeholder',
     repoPath: '/tmp/fake-repo',

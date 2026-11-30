@@ -155,6 +155,12 @@ export async function runTaskPipeline(
   //    makes any in-flight exec fail, and the pipeline stops at the next step boundary.
   let cancelled = false;
   let containerKilled = false;
+  /**
+   * Phase 8: set only on the path that ends at `awaiting_approval`. The container and the
+   * worktree still go in `finally`; the branch has to outlive them, because it is what the
+   * push step pushes once a human approves.
+   */
+  let keepBranch = false;
   let workspace: Workspace | undefined;
   let containerId: string | undefined;
 
@@ -425,6 +431,7 @@ export async function runTaskPipeline(
       if (verifyResult.passed) {
         checkCancel();
         await transition('verifying', 'awaiting_approval', 'system');
+        keepBranch = true;
         await createApproval(db, {
           id: crypto.randomUUID(),
           taskId,
@@ -485,7 +492,7 @@ export async function runTaskPipeline(
   } finally {
     clearInterval(poller);
     try {
-      await deps.sandbox.destroy({ containerId, workspace });
+      await deps.sandbox.destroy({ containerId, workspace, keepBranch });
     } catch {
       // A cleanup failure must not replace the error that caused it.
     }

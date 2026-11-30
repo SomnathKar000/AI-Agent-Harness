@@ -9,5 +9,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests",
     "lint": "eslint ."
+  },
+  "dependencies": {
+    "@harness/core": "workspace:*",
+    "@octokit/rest": "^22.0.1"
   }
 }

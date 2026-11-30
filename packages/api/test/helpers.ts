@@ -50,17 +50,25 @@ export const TEST_TOKEN = 'test-token-0123456789abcdef';
 export interface TestServer {
   app: FastifyInstance;
   enqueued: string[];
+  /** Task ids enqueued on the push queue (Phase 8). */
+  pushEnqueued: string[];
   close(): Promise<void>;
 }
 
 export async function buildTestServer(
   db: Database,
-  overrides?: Partial<ApiDeps>
+  overrides?: Partial<ApiDeps> & { enqueuePushThrows?: Error }
 ): Promise<TestServer> {
   const enqueued: string[] = [];
+  const pushEnqueued: string[] = [];
+  const { enqueuePushThrows, ...apiOverrides } = overrides ?? {};
   const queue: TaskQueuePort = {
     async enqueue(taskId: string): Promise<void> {
       enqueued.push(taskId);
+    },
+    async enqueuePush(taskId: string): Promise<void> {
+      if (enqueuePushThrows) throw enqueuePushThrows;
+      pushEnqueued.push(taskId);
     },
   };
   const app = buildServer({
@@ -68,12 +76,13 @@ export async function buildTestServer(
     queue,
     token: TEST_TOKEN,
     logger: false,
-    ...(overrides ?? {}),
+    ...apiOverrides,
   });
   await app.ready();
   return {
     app,
     enqueued,
+    pushEnqueued,
     close: () => app.close(),
   };
 }
@@ -102,7 +111,15 @@ export async function seedRepo(db: Database): Promise<string> {
 export async function seedTask(
   db: Database,
   repoId: string,
-  status: 'queued' | 'failed' | 'running' = 'queued'
+  status:
+    | 'queued'
+    | 'failed'
+    | 'running'
+    | 'awaiting_approval'
+    | 'pushing'
+    | 'done'
+    | 'cancelled' = 'queued',
+  fields?: { branchName?: string }
 ): Promise<string> {
   const taskId = `api-task-${crypto.randomUUID().slice(0, 8)}`;
   await createTask(db, {
@@ -111,6 +128,7 @@ export async function seedTask(
     title: 'Seeded task',
     description: 'Seeded description',
     status,
+    ...(fields?.branchName ? { branchName: fields.branchName } : {}),
   });
   return taskId;
 }
