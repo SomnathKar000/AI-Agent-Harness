@@ -1,0 +1,12 @@
+{
+  "name": "paginate-off-by-one",
+  "repoTemplate": "fixtures/buggy-repo-template",
+  "mutations": [],
+  "testCommand": "pnpm test",
+  "lintCommand": "node -e \"process.exit(0)\"",
+  "typecheckCommand": "node_modules/.bin/tsc --noEmit",
+  "installCommand": "pnpm install --allow-build esbuild",
+  "maxSteps": 12,
+  "maxCostUsd": 1,
+  "maxMinutes": 10
+}

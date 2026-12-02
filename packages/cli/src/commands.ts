@@ -16,6 +16,32 @@ export interface CommandDeps {
 
 type Row = Record<string, unknown>;
 
+const MAX_TITLE_CHARS = 120;
+
+/**
+ * A task needs a title the API will accept. An explicit --title wins; otherwise the first
+ * non-empty line of the description stands in, bounded so a one-line essay cannot become
+ * the title.
+ */
+export function deriveTitle(title: string | undefined, description: string): string {
+  const explicit = (title ?? '').trim();
+  if (explicit.length > 0) {
+    return explicit.length <= MAX_TITLE_CHARS
+      ? explicit
+      : `${explicit.slice(0, MAX_TITLE_CHARS - 3)}...`;
+  }
+
+  const firstLine =
+    description
+      .split('\n')
+      .map((line) => line.trim())
+      .find((line) => line.length > 0) ?? 'Untitled task';
+
+  return firstLine.length <= MAX_TITLE_CHARS
+    ? firstLine
+    : `${firstLine.slice(0, MAX_TITLE_CHARS - 3)}...`;
+}
+
 /**
  * Every command is a thin wrapper over one API call. The CLI holds no business logic
  * and no database handle (hard rule 1).
@@ -71,6 +97,8 @@ export function buildProgram(deps: CommandDeps): Command {
     .option('--lint-command <cmd>', 'command that lints')
     .option('--typecheck-command <cmd>', 'command that typechecks')
     .option('--install-command <cmd>', 'command that installs dependencies')
+    .option('--github-owner <owner>', 'GitHub owner, for opening pull requests')
+    .option('--github-repo <repo>', 'GitHub repository name, for opening pull requests')
     .action(
       guard(async (opts: Record<string, string | undefined>) => {
         const { repo: created } = await client.createRepo({
@@ -81,6 +109,9 @@ export function buildProgram(deps: CommandDeps): Command {
           lintCommand: opts.lintCommand,
           typecheckCommand: opts.typecheckCommand,
           installCommand: opts.installCommand,
+          // Omitted rather than sent empty: the API schema rejects a blank string.
+          ...(opts.githubOwner ? { githubOwner: opts.githubOwner } : {}),
+          ...(opts.githubRepo ? { githubRepo: opts.githubRepo } : {}),
         });
         out(`registered repo ${created.id}`);
       })
@@ -110,16 +141,28 @@ export function buildProgram(deps: CommandDeps): Command {
     .description('Queue a new task')
     .requiredOption('--repo <id>', 'repository id')
     .requiredOption('--description <text>', 'what to fix')
+    .option('--title <text>', 'short title (defaults to the first line of --description)')
     .option('--max-steps <n>', 'step budget', (v) => Number(v))
     .action(
-      guard(async (opts: { repo: string; description: string; maxSteps?: number }) => {
-        const { task: created } = await client.createTask({
-          repoId: opts.repo,
-          description: opts.description,
-          ...(opts.maxSteps === undefined ? {} : { maxSteps: opts.maxSteps }),
-        });
-        out(`queued task ${created.id}`);
-      })
+      guard(
+        async (opts: {
+          repo: string;
+          description: string;
+          title?: string;
+          maxSteps?: number;
+        }) => {
+          const { task: created } = await client.createTask({
+            repoId: opts.repo,
+            // POST /tasks requires a title and is strict, so omitting it was a 400 every
+            // time. A description always exists, so its first line is a title that is
+            // always available and never surprising.
+            title: deriveTitle(opts.title, opts.description),
+            description: opts.description,
+            ...(opts.maxSteps === undefined ? {} : { maxSteps: opts.maxSteps }),
+          });
+          out(`queued task ${created.id}`);
+        }
+      )
     );
 
   task

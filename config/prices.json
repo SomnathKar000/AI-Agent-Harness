@@ -1,9 +1,22 @@
 {
-  "TODO": "Fill in real prices from the Anthropic pricing page. Do not guess prices.",
+  "_units": "USD per 1,000,000 tokens",
+  "_source": "Anthropic first-party API rates, read from the claude-api skill's pricing table (cached 2026-10-06) on 2026-12-01. input, output and cache_read are quoted figures. cache_write is DERIVED: the documented ~1.25x input multiplier for the 5-minute ephemeral TTL, not a separately published rate. Haiku rates are the <=100K prompt tier. Re-check against the Anthropic pricing page before trusting a cost report.",
   "claude-sonnet-5-5": {
-    "input": 0,
-    "output": 0,
-    "cache_write": 0,
-    "cache_read": 0
+    "input": 2.0,
+    "output": 10.0,
+    "cache_write": 2.5,
+    "cache_read": 0.2
+  },
+  "claude-opus-5-5": {
+    "input": 4.0,
+    "output": 20.0,
+    "cache_write": 5.0,
+    "cache_read": 0.2
+  },
+  "claude-haiku-5-5": {
+    "input": 0.1,
+    "output": 0.5,
+    "cache_write": 0.125,
+    "cache_read": 0.01
   }
 }

@@ -13,13 +13,13 @@
 | 0     | Scaffold, infra, fixture repo                 | ✅ Done                                                                   |
 | 1     | Sandbox (worktree + container + hardened git) | ✅ Done                                                                   |
 | 2     | DB + state machine + least-privilege role     | ✅ Done (apply the Phase 2 follow-ups below)                              |
-| 3     | Agent loop + tools                            | ✅ Done and committed (prices still placeholders)                         |
+| 3     | Agent loop + tools                            | ✅ Done and committed (prices filled in Phase 9)                          |
 | 4     | Permission engine + audit + secret masking    | ✅ **Signed off** at `88b89a1` (rounds 5–8)                               |
 | 5     | Verifier + diff policy                        | ⏳ Rounds 1–4 done (`6d5843d`), all 12 findings closed, awaiting sign-off  |
 | 6     | API + queue + parallel workers                | ⏳ Done at `5de874b`, 478 tests green, awaiting sign-off                  |
 | 7     | CLI + approval flow                           | ⏳ Done at `8b8e20d`, 532 tests green, awaiting sign-off                   |
-| 8     | GitHub PRs                                    | ⏳ Done, 663 tests green, awaiting sign-off                               |
-| 9     | Hardening + evals                             | ⏳                                                                        |
+| 8     | GitHub PRs                                    | ✅ Merged at `fb42ee5` (PR #1), awaiting sign-off                        |
+| 9     | Hardening + evals                             | ⏳ Done on `phase-9-hardening-evals`, awaiting sign-off                   |
 | 10    | Dashboard + productization                    | Later                                                                     |
 
 **Verified test counts at `ab89e07`:** policy 129 in 14 files, sandbox 28 in 7, agent 34 in 6,
@@ -269,7 +269,7 @@ reproduced independently by the user, cleanup clean twice, unaided.
 - The install phase still has full network access.
 - `list_dir` returns the names of denied files; `redact()` filters only `grep`.
 - `ask` writes a `pending` approval row the loop never resolves (Phase 7).
-- `config/prices.json` zeros make `maxCostUsd` inert.
+- ~~`config/prices.json` zeros make `maxCostUsd` inert.~~ Closed in Phase 9; see the follow-up below.
 - `packages/policy/README.md` documents the soft/hard boundary split and "What Phase 5 Must Fail
   On"; `packages/sandbox/test/e2e-canary.test.ts` is the Phase 6 wiring contract.
 
@@ -405,7 +405,14 @@ verifyTask(task, sandbox):
       `hookTimeout` and died mid-loop, leaving the worktree of whichever test had just run. Fixed
       in `vitest.config.ts` (see F2). Two consecutive full runs now leave nothing.
 - [ ] User runs the verification commands in their own terminal, every round
-- [ ] `config/prices.json` real prices (still zeros, `maxCostUsd` is inert)
+- [x] `config/prices.json` real prices — done in Phase 9. The file now carries published
+      Anthropic rates with the source and read-date recorded (cache_write marked as derived
+      from the ~1.25x multiplier, not a published figure). The deeper fault was that
+      `startWorker` never set `PipelineDeps.pricingTable` at all, so every production run
+      priced tokens at zero: `packages/worker/src/prices.ts` loads the file and throws on a
+      missing file, an unpriced model or a zero rate. Proven by
+      `evals/test/security/runaway.test.ts`, which failed with "Step limit reached (1000)"
+      where it expected the cost limit.
 - [x] Phase 6: wire `collectSecretValues(worktreePath)` into the worker's `PolicyGate` —
       done in `packages/worker/src/pipeline.ts` (via `defaultCreateGate` in `src/ports.ts`);
       proving test `packages/worker/test/secret-wiring.test.ts` (red: `reports/p6-worker-red.txt`,
@@ -415,16 +422,30 @@ verifyTask(task, sandbox):
 - [ ] Phase 6: strip or `skip-worktree` tracked secret files in worktrees; network allowlist
       (registry only) for the install phase
 - [x] Phase 7: `ask` creates a `pending` approval row the loop never resolves — closed. The loop now waits on `ApprovalWaiter`; an unanswered row is marked `rejected` on timeout rather than left pending. Tests: `packages/agent/test/approval-waiter.test.ts`, `packages/worker/test/approval-waiter.test.ts`, `packages/worker/test/pipeline-approval.test.ts`
-- [ ] Phase 8 leftovers: a task abandoned in `awaiting_approval` keeps its `harness/*` branch
-      forever — nothing prunes it (reconcile handles worktrees and containers, not refs). The
+- [~] Phase 8 leftovers: branch reclamation is done — `reconcileOrphans` now deletes
+      `harness/*` branches whose task is `done` or `cancelled`, and leaves `failed`,
+      `awaiting_approval` and unknown-task branches alone
+      (`packages/worker/test/reconcile-branches.test.ts`). Still open: a task **abandoned**
+      in `awaiting_approval` holds its branch indefinitely, because nothing decides on the
+      owner's behalf how long is too long. The
       optional second `push`-kind approval is not implemented: there is no repo column for "push
       needs a second approval" and adding one the code never reads would be dead configuration
-      (hard rule 16). `github_owner`/`github_repo` can only be set by SQL; the CLI's `repo add`
-      does not take them.
+      (hard rule 16). `github_owner`/`github_repo` used to be settable only by SQL; Phase 9
+      added `--github-owner` / `--github-repo` to `harness repo add`.
 - [ ] Move file tools into the container (removes the TOCTOU class entirely)
-- [ ] Harder fixtures (multi-file bug, no existing failing test, fix needs a new test) before Phase 9
+- [ ] Harder fixtures (multi-file bug, no existing failing test, fix needs a new test) —
+      still open. Phase 9's eval set is three fixture-derived single-file bugs; the
+      "10 real past bugs" workstream is deferred for want of a corpus.
 - [ ] Real repos: `git ls-files | grep -iE '(^|/)\.env|\.pem$|\.key$|\.npmrc'` before first use
-- [ ] Confirm `AllowAllGate` is not re-exported from `@harness/agent`'s index
+- [x] Confirm `AllowAllGate` is not re-exported from `@harness/agent`'s index — it is not,
+      and `packages/agent/test/public-surface.test.ts` now keeps it that way: it asserts
+      index.ts does not re-export `test-utils.js`, that none of the test doubles
+      (`AllowAllGate`, `DenyAllGate`, `AskAllGate`, `CustomPolicyGate`, `FakeLLMClient`,
+      `InMemoryToolExecutor`, `InMemoryStepLogger`) are reachable from the package entry,
+      that the real exports still are (so emptying index.ts does not pass), and that
+      `AllowAllGate` is defined in exactly one file. Proven non-vacuous: adding
+      `export * from './test-utils.js'` fails 8 of its 10 assertions
+      (`reports/p9e-allowallgate-vacuity-check.txt`).
 - [ ] Minor: `list_dir` reveals names of denied files; dead `chmod`/`rm` branches in `evaluator.ts`;
       `lower.startsWith('-c')` is over-broad; `llm_call` history logging is quadratic
 
@@ -432,7 +453,8 @@ verifyTask(task, sandbox):
 
 - [ ] Phase 2: default privileges migration, attempt increment test, `createDb` throws without `DATABASE_URL`
 - [ ] Phase 1: extend the guard test (`spawn`, `exec`, `child_process`) and confirm the hook test asserts a marker file is not created
-- [ ] Phase 3: dedicated Anthropic key with a spend cap
+- [ ] Phase 3: dedicated Anthropic key with a spend cap (the in-harness `maxCostUsd` cap
+      works as of Phase 9; this is the account-level one)
 - [x] Phase 4: real policy replaces `AllowAllGate` in the demo — done, `scripts/agent-demo.ts:183,191`
 - [x] Phase 6: max 2 verify-fix loops enforced in the worker (`maxVerifyFixLoops`, default 2, `packages/worker/test/pipeline-verify-loop.test.ts`); retry increments `attempt` (`POST /tasks/:id/retry`, `packages/api/test/tasks.test.ts`)
 - [x] Add the "no raw git" guard to worker, github and api packages — all done; github's is
