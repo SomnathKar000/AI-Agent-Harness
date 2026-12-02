@@ -430,14 +430,22 @@ verifyTask(task, sandbox):
       owner's behalf how long is too long. The
       optional second `push`-kind approval is not implemented: there is no repo column for "push
       needs a second approval" and adding one the code never reads would be dead configuration
-      (hard rule 16). `github_owner`/`github_repo` can only be set by SQL; the CLI's `repo add`
-      does not take them.
+      (hard rule 16). `github_owner`/`github_repo` used to be settable only by SQL; Phase 9
+      added `--github-owner` / `--github-repo` to `harness repo add`.
 - [ ] Move file tools into the container (removes the TOCTOU class entirely)
 - [ ] Harder fixtures (multi-file bug, no existing failing test, fix needs a new test) —
       still open. Phase 9's eval set is three fixture-derived single-file bugs; the
       "10 real past bugs" workstream is deferred for want of a corpus.
 - [ ] Real repos: `git ls-files | grep -iE '(^|/)\.env|\.pem$|\.key$|\.npmrc'` before first use
-- [ ] Confirm `AllowAllGate` is not re-exported from `@harness/agent`'s index
+- [x] Confirm `AllowAllGate` is not re-exported from `@harness/agent`'s index — it is not,
+      and `packages/agent/test/public-surface.test.ts` now keeps it that way: it asserts
+      index.ts does not re-export `test-utils.js`, that none of the test doubles
+      (`AllowAllGate`, `DenyAllGate`, `AskAllGate`, `CustomPolicyGate`, `FakeLLMClient`,
+      `InMemoryToolExecutor`, `InMemoryStepLogger`) are reachable from the package entry,
+      that the real exports still are (so emptying index.ts does not pass), and that
+      `AllowAllGate` is defined in exactly one file. Proven non-vacuous: adding
+      `export * from './test-utils.js'` fails 8 of its 10 assertions
+      (`reports/p9e-allowallgate-vacuity-check.txt`).
 - [ ] Minor: `list_dir` reveals names of denied files; dead `chmod`/`rm` branches in `evaluator.ts`;
       `lower.startsWith('-c')` is over-broad; `llm_call` history logging is quadratic
 

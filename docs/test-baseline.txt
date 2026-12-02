@@ -4,6 +4,7 @@ packages/agent/test/client.test.ts:6
 packages/agent/test/cost.test.ts:4
 packages/agent/test/guard.test.ts:1
 packages/agent/test/loop-order.test.ts:1
+packages/agent/test/public-surface.test.ts:3
 packages/agent/test/sandbox-executor.test.ts:8
 packages/api/test/approvals-push.test.ts:6
 packages/api/test/approvals.test.ts:7
