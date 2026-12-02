@@ -71,6 +71,7 @@ through a compare-and-set.
 | `worker` | the pipeline that ties it together |
 | `cli` | the terminal client |
 | `evals` | security suites and the eval runner |
+| `web` (`apps/web`) | the operator dashboard |
 
 ## Setup (macOS)
 
@@ -85,6 +86,15 @@ pnpm exec tsx packages/db/src/migrate.ts   # migrations
 
 Then start the API and the worker, and point the CLI at them. Step-by-step, with the exact
 commands and a troubleshooting table: **[docs/try-it-in-the-terminal.md](docs/try-it-in-the-terminal.md)**.
+
+For the dashboard instead of the terminal:
+
+```bash
+pnpm --filter @harness/web dev     # http://127.0.0.1:5173, proxies /api to the API
+```
+
+It asks once for the same `HARNESS_TOKEN` and keeps it for the tab. Like the API, it is a
+**local-only** tool — see [apps/web/README.md](apps/web/README.md).
 
 ### Environment
 
