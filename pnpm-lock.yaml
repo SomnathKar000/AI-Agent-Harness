@@ -36,6 +36,34 @@ importers:
         specifier: ^3.0.5
         version: 3.2.7(@types/node@22.20.5)(tsx@4.23.15)
 
+  evals:
+    dependencies:
+      '@harness/agent':
+        specifier: workspace:*
+        version: link:../packages/agent
+      '@harness/core':
+        specifier: workspace:*
+        version: link:../packages/core
+      '@harness/db':
+        specifier: workspace:*
+        version: link:../packages/db
+      '@harness/policy':
+        specifier: workspace:*
+        version: link:../packages/policy
+      '@harness/sandbox':
+        specifier: workspace:*
+        version: link:../packages/sandbox
+      '@harness/verifier':
+        specifier: workspace:*
+        version: link:../packages/verifier
+      '@harness/worker':
+        specifier: workspace:*
+        version: link:../packages/worker
+    devDependencies:
+      postgres:
+        specifier: ^4.1.1
+        version: 4.1.1
+
   packages/agent:
     dependencies:
       '@anthropic-ai/sdk':

@@ -1,5 +1,6 @@
 export * from './errors.js';
 export * from './config.js';
+export * from './prices.js';
 export * from './queue.js';
 export * from './step-logger.js';
 export * from './approval-waiter.js';

@@ -2,6 +2,7 @@ import { Worker, type Job } from 'bullmq';
 import { createDb, type Database } from '@harness/db';
 import { ClaudeClient, type LLMClient } from '@harness/agent';
 import { loadWorkerConfig, type WorkerConfig } from './config.js';
+import { loadPricingTable } from './prices.js';
 import {
   TASK_QUEUE_NAME,
   PUSH_QUEUE_NAME,
@@ -91,6 +92,9 @@ export async function startWorker(
     verifier: defaultVerifier,
     createGate: defaultCreateGate,
     llm,
+    // Without this the agent prices every call at zero and `maxCostUsd` can never fire.
+    // loadPricingTable throws rather than returning a free table (hard rule 13).
+    pricingTable: loadPricingTable(),
     ...(options?.pipelineDeps ?? {}),
   };
 
