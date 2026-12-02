@@ -20,7 +20,7 @@ agent work in a locked-down container → review the diff → approve → (optio
 | 7 | CLI + approval flow | Done, awaiting sign-off |
 | 8 | **GitHub PRs** | **Done and merged** (`fb42ee5`, PR #1), awaiting sign-off |
 | 9 | Hardening + evals | Done, awaiting sign-off |
-| 10 | Dashboard | Later |
+| 10 | Dashboard | Done, awaiting sign-off |
 
 The product is usable from the terminal today: the whole chain
 queued → running → verifying → awaiting_approval → pushing → done exists.
@@ -184,6 +184,22 @@ anything but `harness/<taskId>`, push without an approved `final_diff` row, or m
 (there is no merge function anywhere in the codebase).
 
 ---
+
+## 6b. The same thing in a browser
+
+Everything above has a dashboard equivalent, if you would rather click than type:
+
+```bash
+pnpm --filter @harness/web dev      # http://127.0.0.1:5173
+```
+
+Enter the same `HARNESS_TOKEN` when it asks. Tasks list, task detail with a **live log**,
+the approvals inbox with approve/reject, and repo registration. It proxies `/api` to the
+API, so only the API needs to be running — and like the API it is local-only, not something
+to expose.
+
+There is no diff viewer: the diff is not stored anywhere the API can read. `apps/web/README.md`
+explains what it would take.
 
 ## 7. Other things worth trying
 

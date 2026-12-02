@@ -92,3 +92,8 @@ evals/test/security/injection.test.ts:2
 evals/test/security/runaway.test.ts:9
 evals/test/security/sandbox-escape.test.ts:5
 evals/test/security/secrets-scan.test.ts:2
+apps/web/test/client.test.ts:15
+apps/web/test/guard.test.ts:8
+apps/web/test/sse.test.ts:15
+apps/web/test/stores.test.ts:13
+apps/web/test/views.test.ts:13

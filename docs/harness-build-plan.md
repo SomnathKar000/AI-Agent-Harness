@@ -19,8 +19,8 @@
 | 6     | API + queue + parallel workers                | ⏳ Done at `5de874b`, 478 tests green, awaiting sign-off                  |
 | 7     | CLI + approval flow                           | ⏳ Done at `8b8e20d`, 532 tests green, awaiting sign-off                   |
 | 8     | GitHub PRs                                    | ✅ Merged at `fb42ee5` (PR #1), awaiting sign-off                        |
-| 9     | Hardening + evals                             | ⏳ Done on `phase-9-hardening-evals`, awaiting sign-off                   |
-| 10    | Dashboard + productization                    | Later                                                                     |
+| 9     | Hardening + evals                             | ✅ Merged at `6cb927e` (PR #2), awaiting sign-off                        |
+| 10    | Dashboard + productization                    | ⏳ Dashboard done on `phase-10-web-dashboard`; productization deferred    |
 
 **Verified test counts at `ab89e07`:** policy 129 in 14 files, sandbox 28 in 7, agent 34 in 6,
 core 9, db 8, verifier 37 in 4 — 245 total.
