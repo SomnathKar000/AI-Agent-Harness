@@ -19,11 +19,11 @@ agent work in a locked-down container → review the diff → approve → (optio
 | 6 | API + queue + parallel workers | Done, awaiting sign-off |
 | 7 | CLI + approval flow | Done, awaiting sign-off |
 | 8 | **GitHub PRs** | **Done and merged** (`fb42ee5`, PR #1), awaiting sign-off |
-| 9 | Hardening + evals | Not started |
+| 9 | Hardening + evals | Done, awaiting sign-off |
 | 10 | Dashboard | Later |
 
-663 tests green across ten packages. The product is usable from the terminal today: the
-whole chain queued → running → verifying → awaiting_approval → pushing → done exists.
+The product is usable from the terminal today: the whole chain
+queued → running → verifying → awaiting_approval → pushing → done exists.
 
 ---
 
@@ -55,24 +55,7 @@ pnpm fixtures:setup         # creates fixtures/buggy-repo with a real bug in it
 pnpm exec tsx packages/db/src/migrate.ts
 ```
 
-Save these two runner scripts — the packages export `startApi` / `startWorker` but have no
-`start` npm script yet:
-
-`scripts/run-api.ts`
-```ts
-#!/usr/bin/env -S pnpm exec tsx
-import { startApi } from '../packages/api/dist/start.js';
-await startApi();
-console.log('api listening on 127.0.0.1:3017');
-```
-
-`scripts/run-worker.ts`
-```ts
-#!/usr/bin/env -S pnpm exec tsx
-import { startWorker } from '../packages/worker/dist/worker.js';
-await startWorker();
-console.log('worker running (task queue + push queue)');
-```
+The two entry points are in the repo as `scripts/run-api.ts` and `scripts/run-worker.ts`.
 
 **Terminal 1 — the API** (holds no secrets beyond its own token):
 ```bash
@@ -112,6 +95,7 @@ harness repo add \
   --test-command "pnpm test" \
   --lint-command 'node -e "process.exit(0)"' \
   --typecheck-command "node_modules/.bin/tsc --noEmit"
+  # add --github-owner <you> --github-repo <repo> if you want the PR step
 
 harness repo list        # note the id
 ```
@@ -120,21 +104,14 @@ harness repo list        # note the id
 
 ## 4. Submit a bug and watch it work
 
-> **`harness task create` is broken right now.** The CLI sends `{repoId, description}` but
-> `POST /tasks` requires `title` as well (`CreateTaskBodySchema` is `.strict()`), so every
-> invocation returns **400**. Verified by parsing the CLI's own payload against the API
-> schema. This is a Phase 7 defect, not a Phase 8 one, and the fix is one line in
-> `packages/cli/src/commands.ts` — see "Known gaps" below. Until then, submit with `curl`:
-
 ```bash
-curl -s -X POST http://127.0.0.1:3017/tasks \
-  -H "authorization: Bearer $HARNESS_TOKEN" -H 'content-type: application/json' \
-  -d '{"repoId":"<repoId>",
-       "title":"paginate() returns the wrong slice",
-       "description":"The paginate() helper returns the wrong slice: page 1 skips the first page of results. Fix src/paginate.ts so that pnpm test passes, then call finish."}'
+harness task create --repo <repoId> \
+  --description "The paginate() helper returns the wrong slice: page 1 skips the first page of results. Fix src/paginate.ts so that pnpm test passes, then call finish."
 ```
 
-Every other CLI command works — only `task create` has this gap.
+`--title` is optional: the first line of `--description` becomes the title when it is left
+out. (Before Phase 9 this command returned 400 on every invocation — the CLI did not send a
+title and the API requires one.)
 
 ```bash
 harness logs <taskId>        # streams until the task reaches a terminal state
@@ -189,14 +166,12 @@ To reject instead: `harness reject <approvalId> --note "wrong fix"` → the task
 `repo_github_owner_not_configured`). That is the designed behaviour — it fails closed rather
 than pushing unauthenticated. The branch is kept so you can fix the config and retry.
 
-The CLI's `repo add` does not take the GitHub fields yet, so set them when you create the
-repo via the API directly:
+Set the GitHub coordinates when you add the repo:
 
 ```bash
-curl -s -X POST http://127.0.0.1:3017/repos \
-  -H "authorization: Bearer $HARNESS_TOKEN" -H 'content-type: application/json' \
-  -d '{"name":"buggy","localPath":"'"$PWD"'/fixtures/buggy-repo","defaultBranch":"main",
-       "githubOwner":"<you>","githubRepo":"<repo>","testCommand":"pnpm test"}'
+harness repo add --name buggy --path "$PWD/fixtures/buggy-repo" --branch main \
+  --test-command "pnpm test" \
+  --github-owner <you> --github-repo <repo>
 ```
 
 The local clone needs an `origin` remote over **HTTPS** (the harness runs git with
@@ -224,13 +199,13 @@ container, which is what `packages/worker/test/parallel.integration.test.ts` pro
 
 ---
 
-## Known gaps (not blockers, except the first)
+## Known gaps
+
+Both of the blockers this guide used to carry — `task create` sending no title, and
+`repo add` having no way to set the GitHub coordinates — were fixed in Phase 9.
 
 | Gap | Impact | Fix |
 | --- | --- | --- |
-| `harness task create` omits `title`, API requires it → 400 | **the headline command does not work**; use the `curl` in §4 | add `--title <text>` to the command in `packages/cli/src/commands.ts` and pass it through (or derive it from the first line of `--description`) |
-| `harness repo add` has no `--github-owner` / `--github-repo` | repos for PRs must be created via `POST /repos` | add two options, pass through |
-| No `start` scripts for the API and worker | you paste the two runner files in §2 | add `"start"` scripts, or commit `scripts/run-api.ts` and `scripts/run-worker.ts` |
 | A task abandoned in `awaiting_approval` keeps its local branch forever | branch clutter after many runs | nothing prunes refs; reconcile handles worktrees and containers only |
 
 ## When it does not work
@@ -239,7 +214,6 @@ container, which is what `packages/worker/test/parallel.integration.test.ts` pro
 | --- | --- |
 | `HARNESS_TOKEN is required` | the API refuses to start without one; ≥16 chars |
 | `HARNESS_TOKEN is not set` from the CLI | terminal 3 needs the same token exported |
-| `harness task create` returns 400 `invalid body` | known gap — the CLI does not send `title`; use the `curl` in §4 |
 | task fails instantly, no steps | no `ANTHROPIC_API_KEY` in the **worker's** environment |
 | `startContainer failed` | `pnpm docker:build` was not run, or Docker is not up |
 | `repo_local_path_not_configured` | `--path` must be absolute |
