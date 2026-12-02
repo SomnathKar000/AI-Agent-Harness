@@ -82,6 +82,7 @@ packages/worker/test/push-pipeline.test.ts:8
 packages/worker/test/push-queue.test.ts:2
 packages/worker/test/push.integration.test.ts:2
 packages/worker/test/queue.test.ts:3
+packages/worker/test/reconcile-branches.test.ts:8
 packages/worker/test/reconcile.test.ts:13
 packages/worker/test/secret-wiring.test.ts:5
 evals/test/runner-e2e.test.ts:1

@@ -206,7 +206,7 @@ Both of the blockers this guide used to carry — `task create` sending no title
 
 | Gap | Impact | Fix |
 | --- | --- | --- |
-| A task abandoned in `awaiting_approval` keeps its local branch forever | branch clutter after many runs | nothing prunes refs; reconcile handles worktrees and containers only |
+| A task abandoned in `awaiting_approval` keeps its local branch | a held branch per undecided task | by design — it is what gets pushed on approval. Reconcile reclaims `done` and `cancelled` branches on worker start; nothing decides for you when an undecided task is abandoned |
 
 ## When it does not work
 
@@ -232,4 +232,5 @@ ls -la ~/.harness/worktrees
 
 All empty except one worktree line per fixture — with one deliberate exception: a task
 sitting in `awaiting_approval` **keeps** its `harness/<taskId>` branch, because that branch is
-what gets pushed when you approve.
+what gets pushed when you approve. Branches of `done` and `cancelled` tasks are reclaimed by
+the worker on start.

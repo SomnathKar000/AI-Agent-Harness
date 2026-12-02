@@ -27,8 +27,7 @@ empty `~/.harness/worktrees`.
 
 **One deliberate exception.** A task sitting in `awaiting_approval` **keeps** its
 `harness/<taskId>` branch. That branch is what gets pushed when a human approves, and the
-worktree it lived in is already gone. Nothing prunes it if the task is then abandoned —
-see "Known leak" below.
+worktree it lived in is already gone. See "Branches" below for what reclaims the others.
 
 ## What cleans up on its own
 
@@ -44,18 +43,33 @@ a `finally`, including on cancel and on an infrastructure failure. On the
 2. Sandbox containers no live task claims.
 3. Worktree directories under `~/.harness/worktrees` whose task is not live. A task it
    cannot look up is left alone — an unknown task is not a licence to delete its worktree.
-4. `git worktree prune` in every registered repo.
+4. `git worktree prune` in every registered repo, and `harness/*` branches whose task is
+   `done` or `cancelled`.
 
 Every step is best effort and records its error rather than aborting the rest: a Docker
 hiccup must not leave the task table lying about what is running.
 
 So the first thing to try for most orphan problems is **restart the worker**.
 
-## Known leak
+## Branches
 
-An abandoned `awaiting_approval` task keeps its local `harness/<taskId>` branch forever.
-Reconcile handles worktrees and containers, not refs. To clean up by hand, after checking
-the task is genuinely abandoned:
+A branch is held on purpose while its task is `awaiting_approval` — that ref is what gets
+pushed when you approve. Reconcile reclaims the rest on worker start: a `harness/<taskId>`
+branch whose task is **`done`** (already on the remote) or **`cancelled`** (a human threw
+the work away) is deleted, and the count appears in the startup line.
+
+Three cases are deliberately left alone:
+
+- **`failed`** — its commits are the only copy of what the agent did, and a retry rebuilds
+  the branch from the base anyway, so deleting it would destroy the only artefact worth
+  looking at.
+- **`awaiting_approval`** — it is waiting for you, not leaking.
+- **a branch whose task cannot be found** — an unknown task is not a licence to delete its
+  branch, the same rule the worktree sweep follows.
+
+So the one that still accumulates is a task **abandoned** in `awaiting_approval`: nothing
+decides on your behalf how long is too long. To clean up by hand, after checking the task is
+genuinely abandoned:
 
 ```bash
 # What is still held, and by which task

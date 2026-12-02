@@ -104,12 +104,14 @@ export async function startWorker(
     report.failedTaskIds.length > 0 ||
     report.removedContainerIds.length > 0 ||
     report.removedWorktreePaths.length > 0 ||
+    report.removedBranches.length > 0 ||
     report.errors.length > 0
   ) {
     console.log(
       `[worker] reconciled on startup: ${report.failedTaskIds.length} task(s) failed, ` +
         `${report.removedContainerIds.length} container(s) removed, ` +
         `${report.removedWorktreePaths.length} worktree(s) removed, ` +
+        `${report.removedBranches.length} branch(es) reclaimed, ` +
         `${report.errors.length} error(s)`
     );
     for (const err of report.errors) {

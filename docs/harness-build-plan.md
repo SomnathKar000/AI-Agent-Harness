@@ -422,8 +422,12 @@ verifyTask(task, sandbox):
 - [ ] Phase 6: strip or `skip-worktree` tracked secret files in worktrees; network allowlist
       (registry only) for the install phase
 - [x] Phase 7: `ask` creates a `pending` approval row the loop never resolves — closed. The loop now waits on `ApprovalWaiter`; an unanswered row is marked `rejected` on timeout rather than left pending. Tests: `packages/agent/test/approval-waiter.test.ts`, `packages/worker/test/approval-waiter.test.ts`, `packages/worker/test/pipeline-approval.test.ts`
-- [ ] Phase 8 leftovers: a task abandoned in `awaiting_approval` keeps its `harness/*` branch
-      forever — nothing prunes it (reconcile handles worktrees and containers, not refs). The
+- [~] Phase 8 leftovers: branch reclamation is done — `reconcileOrphans` now deletes
+      `harness/*` branches whose task is `done` or `cancelled`, and leaves `failed`,
+      `awaiting_approval` and unknown-task branches alone
+      (`packages/worker/test/reconcile-branches.test.ts`). Still open: a task **abandoned**
+      in `awaiting_approval` holds its branch indefinitely, because nothing decides on the
+      owner's behalf how long is too long. The
       optional second `push`-kind approval is not implemented: there is no repo column for "push
       needs a second approval" and adding one the code never reads would be dead configuration
       (hard rule 16). `github_owner`/`github_repo` can only be set by SQL; the CLI's `repo add`

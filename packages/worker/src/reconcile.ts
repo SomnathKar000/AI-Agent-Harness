@@ -14,6 +14,7 @@ import {
 import {
   listSandboxContainers,
   destroy as realDestroy,
+  deleteBranch as realDeleteBranch,
   runGit,
   type Workspace,
 } from '@harness/sandbox';
@@ -32,6 +33,20 @@ export const STUCK_STATUSES: readonly TaskStatus[] = [
   'verifying',
   'pushing',
 ];
+
+/**
+ * Statuses whose `harness/<taskId>` branch may be reclaimed.
+ *
+ * Phase 8 made the pipeline keep the branch when a task reaches `awaiting_approval`,
+ * because that branch is what gets pushed once a human approves. Nothing pruned refs
+ * afterwards, so every concluded task whose own cleanup failed left one behind for good.
+ *
+ * Only two statuses are definitively concluded. `done` means the branch is already on the
+ * remote. `cancelled` means a human threw the work away. `failed` is deliberately absent:
+ * its commits are the only copy of what the agent did, and a retry rebuilds the branch from
+ * the base anyway, so deleting it would destroy the only artefact worth looking at.
+ */
+const RECLAIMABLE_BRANCH_STATUSES: readonly TaskStatus[] = ['done', 'cancelled'];
 
 /** Statuses whose worktree is still legitimately in use or not yet created. */
 const LIVE_STATUSES: readonly TaskStatus[] = [
@@ -52,12 +67,16 @@ export interface ReconcilePorts {
   destroy(target: { containerId?: string; workspace?: Workspace }): Promise<void>;
   pruneWorktrees(repoPath: string): Promise<void>;
   removeDirectory(dir: string): Promise<void>;
+  /** Local `harness/*` branch names in a repo. */
+  listHarnessBranches(repoPath: string): Promise<string[]>;
+  deleteBranch(repoPath: string, branch: string): Promise<void>;
 }
 
 export interface ReconcileReport {
   failedTaskIds: string[];
   removedContainerIds: string[];
   removedWorktreePaths: string[];
+  removedBranches: string[];
   prunedRepoPaths: string[];
   errors: string[];
 }
@@ -88,6 +107,15 @@ export const defaultReconcilePorts = (db: Database): ReconcilePorts => ({
   removeDirectory: async (dir: string) => {
     await fs.promises.rm(dir, { recursive: true, force: true });
   },
+  listHarnessBranches: async (repoPath: string) => {
+    // Host git only ever runs through runGit (hard rule 6).
+    const res = await runGit(repoPath, ['branch', '--list', 'harness/*']);
+    return String(res.stdout ?? '')
+      .split('\n')
+      .map((line) => line.replace(/^\*?\s+/, '').trim())
+      .filter((line) => line.length > 0);
+  },
+  deleteBranch: (repoPath: string, branch: string) => realDeleteBranch(repoPath, branch),
 });
 
 /**
@@ -104,6 +132,7 @@ export async function reconcileOrphans(ports: ReconcilePorts): Promise<Reconcile
     failedTaskIds: [],
     removedContainerIds: [],
     removedWorktreePaths: [],
+    removedBranches: [],
     prunedRepoPaths: [],
     errors: [],
   };
@@ -232,7 +261,8 @@ export async function reconcileOrphans(ports: ReconcilePorts): Promise<Reconcile
     }
   }
 
-  // 4. Prune the worktree metadata left behind in each repo.
+  // 4. Prune the worktree metadata left behind in each repo, and reclaim the branches of
+  //    tasks that are definitively concluded.
   const repos = await listRepos(db).catch((err) => {
     note('list repos', err);
     return [];
@@ -246,6 +276,39 @@ export async function reconcileOrphans(ports: ReconcilePorts): Promise<Reconcile
       report.prunedRepoPaths.push(repo.localPath);
     } catch (err) {
       note(`prune worktrees in ${repo.localPath}`, err);
+    }
+
+    let branches: string[] = [];
+    try {
+      branches = await ports.listHarnessBranches(repo.localPath);
+    } catch (err) {
+      note(`list harness branches in ${repo.localPath}`, err);
+      continue;
+    }
+
+    for (const branch of branches) {
+      const taskId = branch.startsWith('harness/') ? branch.slice('harness/'.length) : null;
+      if (!taskId) continue;
+
+      let task;
+      try {
+        task = await getTask(db, taskId);
+      } catch (err) {
+        note(`look up task for branch ${branch}`, err);
+        continue;
+      }
+      // Fail closed, exactly as the worktree sweep does: a branch whose task cannot be
+      // found is not a branch this function may delete.
+      if (!task || !RECLAIMABLE_BRANCH_STATUSES.includes(task.status)) {
+        continue;
+      }
+
+      try {
+        await ports.deleteBranch(repo.localPath, branch);
+        report.removedBranches.push(branch);
+      } catch (err) {
+        note(`delete branch ${branch} in ${repo.localPath}`, err);
+      }
     }
   }
 
