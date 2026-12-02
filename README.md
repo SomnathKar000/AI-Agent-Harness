@@ -84,8 +84,19 @@ pnpm fixtures:setup                        # the demo repos
 pnpm exec tsx packages/db/src/migrate.ts   # migrations
 ```
 
-Then start the API and the worker, and point the CLI at them. Step-by-step, with the exact
-commands and a troubleshooting table: **[docs/try-it-in-the-terminal.md](docs/try-it-in-the-terminal.md)**.
+## Four ways to drive it
+
+Pick whichever suits what you are checking. All four talk to the same API.
+
+| Way | Doc | Good for |
+| --- | --- | --- |
+| **Terminal (CLI)** | [docs/try-it-in-the-terminal.md](docs/try-it-in-the-terminal.md) | the normal workflow, end to end |
+| **Dashboard** | [docs/try-the-dashboard.md](docs/try-the-dashboard.md) | live logs and the approvals inbox; **Level 1 needs no API key** |
+| **HTTP API directly** | [docs/try-the-api.md](docs/try-the-api.md) | scripting, debugging, seeing the exact shapes and errors |
+| **Test suites** | [docs/testing.md](docs/testing.md) | proving the security properties hold |
+
+Against a real GitHub repository: [docs/phase8-manual-test.md](docs/phase8-manual-test.md).
+Operating notes, cleanup and stuck tasks: [docs/runbook.md](docs/runbook.md).
 
 For the dashboard instead of the terminal:
 

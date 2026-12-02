@@ -70,7 +70,13 @@ export GITHUB_TOKEN=github_pat_...        # optional, only for the PR step
 pnpm exec tsx scripts/run-worker.ts
 ```
 
-**Terminal 3 — you.** The CLI talks to the API over HTTP and nothing else:
+**Terminal 3 — you.** The CLI talks to the API over HTTP and nothing else.
+
+> The `harness` binary is the **built** file, `packages/cli/dist/cli.js`, not the source. If
+> you pull changes and the CLI behaves like an older version, you are running a stale build —
+> `pnpm --filter @harness/cli build`. (This is a real trap: `task create` kept returning 400
+> after the fix had already landed in `src`.)
+
 ```bash
 export HARNESS_TOKEN=pick-something-at-least-16-chars   # the same one
 alias harness='node "'"$PWD"'/packages/cli/dist/cli.js"'
@@ -184,6 +190,36 @@ anything but `harness/<taskId>`, push without an approved `final_diff` row, or m
 (there is no merge function anywhere in the codebase).
 
 ---
+
+## 6a. Verified CLI session
+
+Run against a live API on this machine, so these are real outputs rather than examples:
+
+```text
+$ harness repo list
+id                             name        localPath                        defaultBranch
+repo-demo-1795172480111        buggy-repo  …/fixtures/buggy-repo            main
+
+$ harness task create --repo repo-demo-1795172480111 --description "CLI smoke test: …"
+queued task c355afc9-5c33-4171-884e-a8b8ba215ff0
+
+$ harness task show c355afc9-5c33-4171-884e-a8b8ba215ff0
+id: c355afc9-5c33-4171-884e-a8b8ba215ff0
+title: CLI smoke test: verify task creation works end to end.
+status: queued
+attempt: 1
+maxSteps: 40
+maxCostUsd: 2.00
+
+$ harness task cancel c355afc9-5c33-4171-884e-a8b8ba215ff0
+cancelled c355afc9-5c33-4171-884e-a8b8ba215ff0
+
+$ harness approvals list
+id                                    taskId                  kind       status   summary
+b323ae07-0c91-4c94-832c-bd13270e5f3a  gate-int-1795176157432  tool_call  pending  Adding dependencies via "pnpm add" requires human approval
+```
+
+Note `--title` was not passed: it is derived from the first line of `--description`.
 
 ## 6b. The same thing in a browser
 
