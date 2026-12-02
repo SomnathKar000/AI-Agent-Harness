@@ -7,3 +7,4 @@ fixtures/injection-repo
 !fixtures/*-template/.env
 reports/
 .claude/settings.local.json
+evals/results/

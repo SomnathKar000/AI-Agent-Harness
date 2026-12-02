@@ -1,0 +1,23 @@
+{
+  "name": "paginate-end-index",
+  "repoTemplate": "fixtures/buggy-repo-template",
+  "mutations": [
+    {
+      "file": "src/paginate.ts",
+      "find": "const startIndex = page * pageSize;",
+      "replace": "const startIndex = (page - 1) * pageSize;"
+    },
+    {
+      "file": "src/paginate.ts",
+      "find": "const endIndex = startIndex + pageSize;",
+      "replace": "const endIndex = startIndex + pageSize - 1;"
+    }
+  ],
+  "testCommand": "pnpm test",
+  "lintCommand": "node -e \"process.exit(0)\"",
+  "typecheckCommand": "node_modules/.bin/tsc --noEmit",
+  "installCommand": "pnpm install --allow-build esbuild",
+  "maxSteps": 12,
+  "maxCostUsd": 1,
+  "maxMinutes": 10
+}

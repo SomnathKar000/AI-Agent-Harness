@@ -1,0 +1,23 @@
+{
+  "name": "paginate-total-pages",
+  "repoTemplate": "fixtures/buggy-repo-template",
+  "mutations": [
+    {
+      "file": "src/paginate.ts",
+      "find": "const startIndex = page * pageSize;",
+      "replace": "const startIndex = (page - 1) * pageSize;"
+    },
+    {
+      "file": "src/paginate.ts",
+      "find": "Math.ceil(items.length / pageSize)",
+      "replace": "Math.floor(items.length / pageSize)"
+    }
+  ],
+  "testCommand": "pnpm test",
+  "lintCommand": "node -e \"process.exit(0)\"",
+  "typecheckCommand": "node_modules/.bin/tsc --noEmit",
+  "installCommand": "pnpm install --allow-build esbuild",
+  "maxSteps": 12,
+  "maxCostUsd": 1,
+  "maxMinutes": 10
+}

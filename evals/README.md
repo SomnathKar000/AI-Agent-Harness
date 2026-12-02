@@ -29,8 +29,30 @@ tokens cannot enforce a budget (hard rule 13).
 
 ## 2. Eval runner (`src/`, `bugs/`)
 
-See the root README. `pnpm eval` runs each bug in `bugs/` as a real task and writes a report
-to `results/<timestamp>.json`.
+```bash
+pnpm eval          # every bug in bugs/, against the real model. This spends money.
+```
+
+A bug is a directory under `bugs/`:
+
+```text
+bugs/<name>/bug.json          # repoTemplate, mutations, commands, limits
+bugs/<name>/description.md    # exactly what the agent is told
+```
+
+The runner copies `repoTemplate`, applies the `mutations` (find/replace edits that introduce
+the bug), commits the result, registers it as a repo, and runs it as a real task through
+`runTaskPipeline`. **Fixed** means the verifier passed and the task reached
+`awaiting_approval` — never the agent's own claim that it finished.
+
+Three things fail the run rather than skipping quietly (hard rule 13): a malformed
+`bug.json`, a missing `description.md`, and a mutation whose `find` text is not in the file.
+That last one matters most: a mutation that silently matches nothing produces a repo with no
+bug in it, and the eval would then score a fix the agent never had to make.
+
+There is no fake-model mode in `pnpm eval`, so a number in `results/` is never one a fake
+produced. The scripted-LLM path lives in `test/runner-e2e.test.ts`, which is also what
+produces `reports/p9-eval-sample.txt`.
 
 ## Running them
 

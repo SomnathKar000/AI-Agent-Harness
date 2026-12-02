@@ -18,7 +18,8 @@
     "@harness/policy": "workspace:*",
     "@harness/sandbox": "workspace:*",
     "@harness/verifier": "workspace:*",
-    "@harness/worker": "workspace:*"
+    "@harness/worker": "workspace:*",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "postgres": "^4.1.1"
